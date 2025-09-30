@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GNSS RINEX 文件解析结果</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eaeaea;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #7f8c8d;
+            font-size: 1.1rem;
+        }
+
+        .upload-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+            border-left: 4px solid #3498db;
+        }
+
+        .section {
+            margin-bottom: 40px;
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+            border-left: 4px solid #3498db;
+        }
+
+        .section h2 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .section h2 i {
+            margin-right: 10px;
+            font-size: 1.3rem;
+        }
+
+        .section.nav {
+            border-left-color: #e74c3c;
+        }
+
+        .card {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        th {
+            background-color: #f1f8ff;
+            color: #2c3e50;
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background-color: #f9f9f9;
+        }
+
+        .observation-table th {
+            background-color: #e8f4fd;
+        }
+
+        .navigation-table th {
+            background-color: #fde8e8;
+        }
+
+        .statistics {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            flex: 1;
+            min-width: 200px;
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #3498db;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #7f8c8d;
+            font-size: 0.9rem;
+        }
+
+        .obs-types {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .obs-type {
+            background-color: #3498db;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        .satellite-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .satellite {
+            background-color: #e74c3c;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        .empty-message {
+            text-align: center;
+            padding: 20px;
+            color: #7f8c8d;
+            font-style: italic;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+
+        .message.info {
+            background-color: #e8f4fd;
+            border-left: 4px solid #3498db;
+        }
+
+        .message.warning {
+            background-color: #fff3cd;
+            border-left: 4px solid #ffc107;
+        }
+
+        .message.error {
+            background-color: #f8d7da;
+            border-left: 4px solid #dc3545;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e0e0e0;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+        }
+
+        .tab.active {
+            border-bottom: 3px solid #3498db;
+            color: #3498db;
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .upload-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .upload-btn i {
+            margin-right: 5px;
+        }
+
+        .upload-btn:hover {
+            background-color: #2980b9;
+        }
+
+        .upload-btn:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+
+        .download-btn {
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .download-btn i {
+            margin-right: 5px;
+        }
+
+        .download-btn:hover {
+            background-color: #27ae60;
+        }
+
+        input[type="file"] {
+            margin-bottom: 10px;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 15px;
+            }
+
+            th, td {
+                padding: 8px 10px;
+                font-size: 0.9rem;
+            }
+
+            .statistics {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>GNSS RINEX 文件解析结果</h1>
+        <p class="subtitle">观测文件和导航文件数据可视化展示</p>
+    </header>
+
+    <div class="upload-section">
+        <h2><i>📤</i> 上传文件</h2>
+        <div class="card">
+            <h3>上传观测文件</h3>
+            <input type="file" id="obsFileInput">
+            <button id="uploadObsBtn" class="upload-btn"><i>📤</i> 上传并解析观测文件</button>
+            <div id="obs-upload-status"></div>
+        </div>
+
+        <div class="card">
+            <h3>上传导航文件</h3>
+            <input type="file" id="navFileInput">
+            <button id="uploadNavBtn" class="upload-btn"><i>📤</i> 上传并解析导航文件</button>
+            <div id="nav-upload-status"></div>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <div class="tab active" data-tab="obs">观测文件数据</div>
+        <div class="tab" data-tab="nav">导航文件数据</div>
+    </div>
+
+    <div id="obs-tab" class="tab-content active">
+        <div class="section">
+            <h2><i>📊</i> 观测文件解析结果</h2>
+
+            <div id="obs-empty" class="empty-message">
+                请先上传观测文件以查看解析结果
+            </div>
+
+            <div id="obs-loading" class="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>正在解析观测文件...</p>
+            </div>
+
+            <div id="obs-content" style="display: none;">
+                <div id="obs-message" class="message info"></div>
+
+                <div class="statistics" id="obs-stats">
+                    <!-- 统计信息将通过JavaScript动态生成 -->
+                </div>
+
+                <div class="card">
+                    <h3>测站信息</h3>
+                    <table class="observation-table">
+                        <thead>
+                        <tr>
+                            <th>测站名称</th>
+                            <th>观测者</th>
+                            <th>机构</th>
+                            <th>接收机编号</th>
+                            <th>接收机类型</th>
+                            <th>接收机版本</th>
+                            <th>近似位置</th>
+                        </tr>
+                        </thead>
+                        <tbody id="station-info">
+                        <!-- 测站信息将通过JavaScript动态生成 -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <h3>观测类型</h3>
+                    <div id="obs-types" class="obs-types">
+                        <!-- 观测类型将通过JavaScript动态生成 -->
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>历元观测数据</h3>
+                    <div id="epochs-table-container">
+                        <!-- 历元数据表格将通过JavaScript动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="nav-tab" class="tab-content">
+        <div class="section nav">
+            <h2><i>🛰️</i> 导航文件解析结果</h2>
+
+            <div id="nav-empty" class="empty-message">
+                请先上传导航文件以查看解析结果
+            </div>
+
+            <div id="nav-loading" class="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>正在解析导航文件...</p>
+            </div>
+
+            <div id="nav-content" style="display: none;">
+                <div id="nav-message" class="message info"></div>
+
+                <div class="card">
+                    <h3>文件头信息</h3>
+                    <table class="navigation-table">
+                        <thead>
+                        <tr>
+                            <th>程序</th>
+                            <th>运行者</th>
+                            <th>创建日期</th>
+                            <th>文件类型</th>
+                        </tr>
+                        </thead>
+                        <tbody id="nav-header">
+                        <!-- 导航文件头信息将通过JavaScript动态生成 -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <h3>星历数据</h3>
+                    <div id="ephemeris-table-container">
+                        <!-- 星历数据表格将通过JavaScript动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 页面加载完成后初始化
+    document.addEventListener('DOMContentLoaded', function() {
+        // 初始化标签页功能
+        initTabs();
+
+        // 添加上传按钮事件监听
+        document.getElementById('uploadObsBtn').addEventListener('click', uploadObsFile);
+        document.getElementById('uploadNavBtn').addEventListener('click', uploadNavFile);
+    });
+
+    // 初始化标签页
+    function initTabs() {
+        const tabs = document.querySelectorAll('.tab');
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', function() {
+                // 移除所有标签的活动状态
+                tabs.forEach(t => t.classList.remove('active'));
+
+                // 添加当前标签的活动状态
+                this.classList.add('active');
+
+                // 隐藏所有标签内容
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.classList.remove('active');
+                });
+
+                // 显示当前标签内容
+                const tabId = this.getAttribute('data-tab');
+                document.getElementById(`${tabId}-tab`).classList.add('active');
+            });
+        });
+    }
+
+    // 上传观测文件
+    async function uploadObsFile() {
+        const fileInput = document.getElementById('obsFileInput');
+        const statusDiv = document.getElementById('obs-upload-status');
+        const uploadBtn = document.getElementById('uploadObsBtn');
+
+        if (!fileInput.files.length) {
+            statusDiv.innerHTML = '<div class="message error">请先选择观测文件</div>';
+            return;
+        }
+
+        const file = fileInput.files[0];
+
+        // 显示加载状态
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<i>⏳</i> 上传中...';
+        statusDiv.innerHTML = '<div class="message info">正在上传文件...</div>';
+
+        // 隐藏空状态，显示加载状态
+        document.getElementById('obs-empty').style.display = 'none';
+        document.getElementById('obs-loading').style.display = 'block';
+        document.getElementById('obs-content').style.display = 'none';
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const response = await fetch('/gnss/uploadObs', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) {
+                throw new Error(`上传失败: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+
+            // 显示成功状态
+            statusDiv.innerHTML = '<div class="message info">文件上传并解析成功</div>';
+
+            // 渲染观测数据
+            renderObsData(data);
+
+            // 切换到观测数据标签页
+            switchToTab('obs');
+
+        } catch (error) {
+            console.error('上传观测文件失败:', error);
+            statusDiv.innerHTML = `<div class="message error">上传失败: ${error.message}</div>`;
+
+            // 隐藏加载状态，显示空状态
+            document.getElementById('obs-loading').style.display = 'none';
+            document.getElementById('obs-empty').style.display = 'block';
+        } finally {
+            // 恢复按钮状态
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i>📤</i> 上传并解析观测文件';
+        }
+    }
+
+    // 上传导航文件
+    async function uploadNavFile() {
+        const fileInput = document.getElementById('navFileInput');
+        const statusDiv = document.getElementById('nav-upload-status');
+        const uploadBtn = document.getElementById('uploadNavBtn');
+
+        if (!fileInput.files.length) {
+            statusDiv.innerHTML = '<div class="message error">请先选择导航文件</div>';
+            return;
+        }
+
+        const file = fileInput.files[0];
+
+        // 显示加载状态
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<i>⏳</i> 上传中...';
+        statusDiv.innerHTML = '<div class="message info">正在上传文件...</div>';
+
+        // 隐藏空状态，显示加载状态
+        document.getElementById('nav-empty').style.display = 'none';
+        document.getElementById('nav-loading').style.display = 'block';
+        document.getElementById('nav-content').style.display = 'none';
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const response = await fetch('/gnss/uploadNav', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) {
+                throw new Error(`上传失败: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+
+            // 显示成功状态
+            statusDiv.innerHTML = '<div class="message info">文件上传并解析成功</div>';
+
+            // 渲染导航数据
+            renderNavData(data);
+
+            // 切换到导航数据标签页
+            switchToTab('nav');
+
+        } catch (error) {
+            console.error('上传导航文件失败:', error);
+            statusDiv.innerHTML = `<div class="message error">上传失败: ${error.message}</div>`;
+
+            // 隐藏加载状态，显示空状态
+            document.getElementById('nav-loading').style.display = 'none';
+            document.getElementById('nav-empty').style.display = 'block';
+        } finally {
+            // 恢复按钮状态
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i>📤</i> 上传并解析导航文件';
+        }
+    }
+
+    // 切换到指定标签页
+    function switchToTab(tabId) {
+        // 移除所有标签的活动状态
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.classList.remove('active');
+        });
+
+        // 添加当前标签的活动状态
+        document.querySelector(`.tab[data-tab="${tabId}"]`).classList.add('active');
+
+        // 隐藏所有标签内容
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+
+        // 显示当前标签内容
+        document.getElementById(`${tabId}-tab`).classList.add('active');
+    }
+
+    // 渲染观测数据
+    function renderObsData(data) {
+        // 隐藏加载指示器，显示内容
+        document.getElementById('obs-loading').style.display = 'none';
+        document.getElementById('obs-content').style.display = 'block';
+
+        // 显示消息
+        if (data.message) {
+            document.getElementById('obs-message').textContent = data.message;
+        } else {
+            document.getElementById('obs-message').textContent = '观测文件解析成功';
+        }
+
+        // 渲染统计信息
+        renderObsStats(data);
+
+        // 渲染测站信息
+        renderStationInfo(data);
+
+        // 渲染观测类型
+        renderObsTypes(data.observationTypes);
+
+        // 渲染历元数据
+        renderEpochsTable(data.epochs, data.observationTypes);
+    }
+
+    // 渲染观测数据统计信息
+    function renderObsStats(data) {
+        const statsContainer = document.getElementById('obs-stats');
+
+        const stats = [
+            { label: '总历元数', value: data.totalEpochs || data.epochs.length },
+            { label: '显示历元数', value: data.returnedEpochs || data.epochs.length },
+            { label: '观测类型数', value: data.observationTypes.length },
+            { label: '卫星数量', value: countSatellites(data.epochs) }
+        ];
+
+        statsContainer.innerHTML = stats.map(stat => `
+                <div class="stat-item">
+                    <div class="stat-value">${stat.value}</div>
+                    <div class="stat-label">${stat.label}</div>
+                </div>
+            `).join('');
+    }
+
+    // 计算卫星数量
+    function countSatellites(epochs) {
+        const satellites = new Set();
+        epochs.forEach(epoch => {
+            epoch.satellites.forEach(sat => {
+                satellites.add(sat.satelliteId);
+            });
+        });
+        return satellites.size;
+    }
+
+    // 渲染测站信息
+    function renderStationInfo(data) {
+        const stationInfoContainer = document.getElementById('station-info');
+
+        stationInfoContainer.innerHTML = `
+                <tr>
+                    <td>${data.markerName || 'N/A'}</td>
+                    <td>${data.observerName || 'N/A'}</td>
+                    <td>${data.agencyName || 'N/A'}</td>
+                    <td>${data.receiverNumber || 'N/A'}</td>
+                    <td>${data.receiverType || 'N/A'}</td>
+                    <td>${data.receiverVersion || 'N/A'}</td>
+                    <td>${data.approxPos || 'N/A'}</td>
+                </tr>
+            `;
+    }
+
+    // 渲染观测类型
+    function renderObsTypes(obsTypes) {
+        const obsTypesContainer = document.getElementById('obs-types');
+
+        if (obsTypes && obsTypes.length > 0) {
+            obsTypesContainer.innerHTML = obsTypes.map(type => `
+                    <div class="obs-type">${type}</div>
+                `).join('');
+        } else {
+            obsTypesContainer.innerHTML = '<div class="empty-message">无观测类型数据</div>';
+        }
+    }
+
+    // 渲染历元数据表格
+    function renderEpochsTable(epochs, obsTypes) {
+        const container = document.getElementById('epochs-table-container');
+
+        if (!epochs || epochs.length === 0) {
+            container.innerHTML = '<div class="empty-message">无历元观测数据</div>';
+            return;
+        }
+
+        // 限制显示的历元数量，避免表格过大
+        const displayEpochs = epochs.slice(0, 10); // 只显示前10个历元
+
+        // 创建表格
+        let tableHTML = `
+                <table class="observation-table">
+                    <thead>
+                        <tr>
+                            <th>历元时间</th>
+                            <th>卫星ID</th>
+            `;
+
+        // 添加观测类型列
+        obsTypes.forEach(type => {
+            tableHTML += `<th>${type}</th>`;
+        });
+
+        tableHTML += `
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+        // 添加数据行
+        displayEpochs.forEach(epoch => {
+            epoch.satellites.forEach((satellite, index) => {
+                tableHTML += `
+                        <tr>
+                            ${index === 0 ? `<td rowspan="${epoch.satellites.length}">${formatDateTime(epoch.epochTime)}</td>` : ''}
+                            <td>${satellite.satelliteId}</td>
+                    `;
+
+                // 添加观测值
+                obsTypes.forEach(type => {
+                    const observation = satellite.observations.find(obs => obs.type === type);
+                    tableHTML += `<td>${observation ? formatObservationValue(observation.value) : 'N/A'}</td>`;
+                });
+
+                tableHTML += `</tr>`;
+            });
+        });
+
+        tableHTML += `
+                    </tbody>
+                </table>
+            `;
+
+        // 添加提示信息（如果限制了显示数量）
+        if (epochs.length > displayEpochs.length) {
+            tableHTML += `<div class="message warning">数据量较大，只显示前 ${displayEpochs.length} 个历元（共 ${epochs.length} 个历元）</div>`;
+        }
+
+        tableHTML += `<button class="download-btn" onclick="downloadObsData()"><i>📥</i> 下载观测数据</button>`;
+
+        container.innerHTML = tableHTML;
+    }
+
+    // 渲染导航数据
+    function renderNavData(data) {
+        // 隐藏加载指示器，显示内容
+        document.getElementById('nav-loading').style.display = 'none';
+        document.getElementById('nav-content').style.display = 'block';
+
+        // 显示消息
+        if (data.message) {
+            document.getElementById('nav-message').textContent = data.message;
+        } else {
+            document.getElementById('nav-message').textContent = '导航文件解析成功';
+        }
+
+        // 渲染导航文件头信息
+        renderNavHeader(data);
+
+        // 渲染星历数据
+        renderEphemerisTable(data.ephemerides);
+    }
+
+    // 渲染导航文件头信息
+    function renderNavHeader(data) {
+        const navHeaderContainer = document.getElementById('nav-header');
+
+        navHeaderContainer.innerHTML = `
+                <tr>
+                    <td>${data.program || 'N/A'}</td>
+                    <td>${data.runBy || 'N/A'}</td>
+                    <td>${data.creationDate ? formatDateTime(data.creationDate) : 'N/A'}</td>
+                    <td>${data.fileType || 'N/A'}</td>
+                </tr>
+            `;
+    }
+
+    // 渲染星历数据表格
+    function renderEphemerisTable(ephemerides) {
+        const container = document.getElementById('ephemeris-table-container');
+
+        if (!ephemerides || ephemerides.length === 0) {
+            container.innerHTML = '<div class="empty-message">无星历数据</div>';
+            return;
+        }
+
+        // 获取所有参数键（从第一个星历数据中获取）
+        const parameterKeys = ephemerides.length > 0 ?
+            Object.keys(ephemerides[0].parameters || {}) : [];
+
+        // 创建表格
+        let tableHTML = `
+                <table class="navigation-table">
+                    <thead>
+                        <tr>
+                            <th>卫星ID</th>
+                            <th>历元时间</th>
+            `;
+
+        // 添加参数列
+        parameterKeys.forEach(key => {
+            tableHTML += `<th>${key}</th>`;
+        });
+
+        tableHTML += `
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+        // 添加数据行
+        ephemerides.forEach(eph => {
+            tableHTML += `
+                    <tr>
+                        <td>${eph.satelliteId}</td>
+                        <td>${formatDateTime(eph.epoch)}</td>
+                `;
+
+            // 添加参数值
+            parameterKeys.forEach(key => {
+                const value = eph.parameters ? eph.parameters[key] : null;
+                tableHTML += `<td>${value !== null && value !== undefined ? formatParameterValue(value) : 'N/A'}</td>`;
+            });
+
+            tableHTML += `</tr>`;
+        });
+
+        tableHTML += `
+                    </tbody>
+                </table>
+                <button class="download-btn" onclick="downloadNavData()"><i>📥</i> 下载导航数据</button>
+            `;
+
+        container.innerHTML = tableHTML;
+    }
+
+    // 格式化日期时间
+    function formatDateTime(dateTimeStr) {
+        if (!dateTimeStr) return 'N/A';
+
+        try {
+            const date = new Date(dateTimeStr);
+            return date.toLocaleString('zh-CN');
+        } catch (e) {
+            return dateTimeStr;
+        }
+    }
+
+    // 格式化观测值
+    function formatObservationValue(value) {
+        if (value === null || value === undefined) return 'N/A';
+
+        // 如果是数值，格式化显示
+        if (typeof value === 'number') {
+            // 根据数值大小选择合适的格式
+            if (Math.abs(value) >= 1000000) {
+                return value.toExponential(6);
+            } else if (Math.abs(value) < 0.001) {
+                return value.toExponential(6);
+            } else {
+                return value.toFixed(6);
+            }
+        }
+
+        return value;
+    }
+
+    // 格式化参数值
+    function formatParameterValue(value) {
+        if (value === null || value === undefined) return 'N/A';
+
+        // 如果是数值，格式化显示
+        if (typeof value === 'number') {
+            // 科学计数法显示小数值
+            if (Math.abs(value) < 0.001 && value !== 0) {
+                return value.toExponential(6);
+            } else {
+                return value.toFixed(6);
+            }
+        }
+
+        return value;
+    }
+
+    // 下载观测数据函数
+    function downloadObsData() {
+        alert('下载观测数据功能将在实际应用中实现');
+        // 在实际应用中，这里可以调用API下载数据或生成CSV文件
+    }
+
+    // 下载导航数据函数
+    function downloadNavData() {
+        alert('下载导航数据功能将在实际应用中实现');
+        // 在实际应用中，这里可以调用API下载数据或生成CSV文件
+    }
+</script>
+</body>
+</html>
