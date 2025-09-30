@@ -638,6 +638,7 @@
     // 渲染观测数据
     function renderObsData(data) {
         // 隐藏加载指示器，显示内容
+        window.obsData = data;
         document.getElementById('obs-loading').style.display = 'none';
         document.getElementById('obs-content').style.display = 'block';
 
@@ -790,6 +791,7 @@
     // 渲染导航数据
     function renderNavData(data) {
         // 隐藏加载指示器，显示内容
+        window.navData = data;
         document.getElementById('nav-loading').style.display = 'none';
         document.getElementById('nav-content').style.display = 'block';
 
@@ -929,16 +931,90 @@
     }
 
     // 下载观测数据函数
+    // 下载观测数据函数 - 导出为 CSV
     function downloadObsData() {
-        alert('下载观测数据功能将在实际应用中实现');
-        // 在实际应用中，这里可以调用API下载数据或生成CSV文件
+        if (!window.obsData || !window.obsData.epochs) {
+            alert('没有可导出的观测数据');
+            return;
+        }
+
+        const epochs = window.obsData.epochs;
+        const obsTypes = window.obsData.observationTypes || [];
+
+        // 构造 CSV 头
+        let csvContent = "历元时间,卫星ID," + obsTypes.join(",") + "\n";
+
+        // 遍历每个历元
+        epochs.forEach(epoch => {
+            epoch.satellites.forEach((satellite, idx) => {
+                let row = `"${epoch.epochTime}","${satellite.satelliteId}"`;
+
+                obsTypes.forEach(type => {
+                    const obs = satellite.observations.find(o => o.type === type);
+                    row += "," + (obs ? obs.value : "");
+                });
+
+                csvContent += row + "\n";
+            });
+        });
+
+        // 创建 Blob 对象并生成下载链接
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "observation_data.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        URL.revokeObjectURL(url);
     }
 
+
     // 下载导航数据函数
+    // 下载导航数据函数 - 导出为 CSV
     function downloadNavData() {
-        alert('下载导航数据功能将在实际应用中实现');
-        // 在实际应用中，这里可以调用API下载数据或生成CSV文件
+        if (!window.navData || !window.navData.ephemerisData) {
+            alert('没有可导出的导航数据');
+            return;
+        }
+
+        const ephList = window.navData.ephemerisData;
+
+        // 收集所有可能的参数 key（因为不同卫星可能字段不同）
+        const allKeys = new Set();
+        ephList.forEach(eph => {
+            Object.keys(eph.parameters).forEach(k => allKeys.add(k));
+        });
+
+        const headers = ["卫星ID", "历元时间", ...allKeys];
+        let csvContent = headers.join(",") + "\n";
+
+        // 遍历星历数据
+        ephList.forEach(eph => {
+            let row = [`"${eph.satelliteId}"`, `"${eph.epoch}"`];
+            allKeys.forEach(key => {
+                row.push(eph.parameters[key] !== undefined ? eph.parameters[key] : "");
+            });
+            csvContent += row.join(",") + "\n";
+        });
+
+        // 生成下载
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "navigation_data.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        URL.revokeObjectURL(url);
     }
+
 </script>
 </body>
-</html>
+</html>样
