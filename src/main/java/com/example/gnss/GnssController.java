@@ -49,88 +49,51 @@ public class GnssController {
 
         try {
             RinexNavigation nav = rinexNavigationService.parseNavFile(tempFile);
-            RinexNavigationHeader header = nav.getHeader();
-
             List<NavFileInfo.EphemerisData> ephList = new ArrayList<>();
 
-            // 反射获取所有 *NavigationMessages() 方法
-            for (Method m : nav.getClass().getMethods()) {
-                if (m.getName().contains("NavigationMessages") && m.getParameterCount() == 0) {
-                    try {
-                        Object result = m.invoke(nav);
-                        if (result instanceof Map<?, ?> map && !map.isEmpty()) {
-                            String prefix = m.getName().contains("Gps") ? "G" :
-                                    m.getName().contains("Glonass") ? "R" :
-                                            m.getName().contains("Galileo") ? "E" :
-                                                    m.getName().contains("Beidou") ? "C" : "O";
+            // 暴力反射：遍历所有字段，找到包含 List 的星历
+            for (java.lang.reflect.Field field : nav.getClass().getDeclaredFields()) {
+                field.setAccessible(true);
+                Object value = field.get(nav);
+                if (value instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, List<Object>> map = (Map<String, List<Object>>) value;
+                    if (!map.isEmpty()) {
+                        String system = field.getName().toUpperCase().contains("GPS") ? "G" :
+                                field.getName().toUpperCase().contains("GLO") ? "R" :
+                                        field.getName().toUpperCase().contains("GAL") ? "E" :
+                                                field.getName().toUpperCase().contains("BDS") ? "C" : "O";
 
-                            // 修复你截图的报错：正确遍历 Map.Entry
-                            for (Object entryObj : map.entrySet()) {
-                                @SuppressWarnings("unchecked")
-                                Map.Entry<String, List<Object>> entry = (Map.Entry<String, List<Object>>) entryObj;
+                        for (Map.Entry<String, List<Object>> entry : map.entrySet()) {
+                            for (Object msg : entry.getValue()) {
+                                Map<String, Object> params = new LinkedHashMap<>();
+                                try { params.put("toc", msg.getClass().getMethod("getDate").invoke(msg).toString()); }
+                                catch (Exception ignored) { params.put("toc", "Unknown"); }
+                                try { params.put("af0", msg.getClass().getMethod("getAf0").invoke(msg)); }
+                                catch (Exception ignored) {}
+                                try { params.put("sqrtA", msg.getClass().getMethod("getSqrtA").invoke(msg)); }
+                                catch (Exception ignored) {}
 
-                                String prn = String.format("%02d", Integer.parseInt(entry.getKey()));
-                                List<Object> messages = entry.getValue();
-
-                                for (Object msg : messages) {
-                                    Map<String, Object> params = new LinkedHashMap<>();
-
-                                    // 提取常见参数（反射安全调用）
-                                    try { params.put("toc", invokeMethod(msg, "getToc").toString()); }
-                                    catch (Exception ignored) { params.put("toc", "Unknown"); }
-                                    try { params.put("af0", invokeMethod(msg, "getAf0")); }
-                                    catch (Exception ignored) {}
-                                    try { params.put("af1", invokeMethod(msg, "getAf1")); }
-                                    catch (Exception ignored) {}
-                                    try { params.put("sqrtA", invokeMethod(msg, "getSqrtA")); }
-                                    catch (Exception ignored) {}
-
-                                    ephList.add(new NavFileInfo.EphemerisData(
-                                            prefix + prn,
-                                            (String) params.getOrDefault("toc", "Unknown"),
-                                            params
-                                    ));
-                                }
+                                ephList.add(new NavFileInfo.EphemerisData(
+                                        system + entry.getKey(),
+                                        (String) params.getOrDefault("toc", "Unknown"),
+                                        params
+                                ));
                             }
                         }
-                    } catch (Exception ignored) {
-                        // 某个系统没数据很正常，忽略
                     }
                 }
             }
 
-            String version = "3.04";
-            try {
-                Method verMethod = header.getClass().getMethod("getFormatVersion");
-                version = String.format("%.2f", (Double) verMethod.invoke(header));
-            } catch (Exception ignored) {}
+            return new NavFileInfo("RINEX", "GNSS", "2025", "NAV", ephList,
+                    "成功解析 " + ephList.size() + " 条星历（暴力反射模式）");
 
-            String creation = "Unknown";
-            try {
-                creation = header.getCreationDate() != null ? header.getCreationDate().toString() : "Unknown";
-            } catch (Exception ignored) {}
-
-            return new NavFileInfo(
-                    "RINEX " + version,
-                    "GNSS System",
-                    creation,
-                    "NAV",
-                    ephList,
-                    "成功解析 " + ephList.size() + " 条星历"
-            );
-
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new NavFileInfo("ERROR", "ERROR", "ERROR", "NAV", new ArrayList<>(),
+                    "解析失败: " + e.getMessage());
         } finally {
             tempFile.delete();
-        }
-    }
-
-    // 安全反射调用方法
-    private Object invokeMethod(Object obj, String methodName) {
-        try {
-            Method m = obj.getClass().getMethod(methodName);
-            return m.invoke(obj);
-        } catch (Exception e) {
-            return null;
         }
     }
 
