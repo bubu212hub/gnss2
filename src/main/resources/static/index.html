@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GNSS RINEX 全功能解析系统</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.0.2"></script>
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background: #f5f7fa; color: #333; padding: 20px; }
@@ -12,270 +14,252 @@
         header { background: linear-gradient(135deg, #667eea, #764ba2); color: white; padding: 30px; text-align: center; }
         h1 { font-size: 2.2rem; margin-bottom: 10px; }
         .subtitle { opacity: 0.9; font-size: 1.1rem; }
-
-        .tabs { display: flex; background: #f1f8ff; border-bottom: 3px solid #3498db; }
-        .tab { padding: 15px 30px; cursor: pointer; font-weight: 600; transition: all 0.3s; }
+        .tabs { display: flex; background: #f1f8ff; border-bottom: 3px solid #3498db; cursor: pointer; }
+        .tab { padding: 15px 30px; font-weight: 600; color: #555; transition: 0.3s; flex: 1; text-align: center; }
+        .tab:hover { background: #e1ecf7; color: #3498db; }
         .tab.active { background: #3498db; color: white; }
-
-        .section { display: none; padding: 30px; min-height: 500px; }
-        .section.active { display: block; animation: fadeIn 0.5s; }
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
-        .upload-card { background: #f8f9fa; padding: 30px; border-radius: 12px; text-align: center; margin-bottom: 30px; border: 2px dashed #3498db; }
-        .upload-card h2 { color: #2c3e50; margin-bottom: 15px; }
-        .upload-card input { padding: 12px; width: 80%; max-width: 500px; margin: 15px 0; border-radius: 8px; border: 1px solid #ddd; }
-        .upload-card button { padding: 12px 30px; margin: 10px; background: #3498db; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1.1rem; }
-        .upload-card button:hover { background: #2980b9; }
-        .upload-card button.nav { background: #e67e22; }
-        .upload-card button.nav:hover { background: #d35400; }
-
-        table { width: 100%; border-collapse: collapse; margin: 20px 0; background: white; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
-        th { background: #f1f8ff; font-weight: 600; }
-        tr:hover { background: #f9f9f9; }
-
-        .stats { display: flex; gap: 20px; flex-wrap: wrap; margin: 20px 0; }
-        .stat { background: #e3f2fd; padding: 20px; border-radius: 10px; flex: 1; min-width: 200px; text-align: center; }
-        .stat-value { font-size: 2rem; font-weight: bold; color: #1976d2; }
-
-        canvas { background: white; border-radius: 10px; padding: 15px; box-shadow: 0 3px 15px rgba(0,0,0,0.1); margin: 20px 0; }
-
-        .loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); color: white; font-size: 1.8rem; display: flex; align-items: center; justify-content: center; z-index: 9999; display: none; }
+        .tab-content { padding: 30px; display: none; animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .card { background: white; border: 1px solid #eee; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        h2 { border-left: 5px solid #3498db; padding-left: 15px; margin-bottom: 20px; color: #2c3e50; }
+        h3 { color: #555; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .upload-box { border: 2px dashed #bdc3c7; padding: 30px; text-align: center; border-radius: 8px; background: #f9f9f9; }
+        button { background: #3498db; color: white; border: none; padding: 10px 25px; border-radius: 20px; cursor: pointer; }
+        button:hover { background: #2980b9; }
+        .chart-container { position: relative; height: 320px; width: 100%; margin-bottom: 20px; }
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        .info-item { background: #f8f9fa; padding: 12px; border-radius: 6px; border-left: 4px solid #9b59b6; }
+        select { padding: 8px; border-radius: 5px; min-width: 150px; }
+        pre { background: #2d3436; color: #dfe6e9; padding: 15px; border-radius: 8px; overflow-x: auto; max-height: 300px; font-size: 0.85rem; }
     </style>
 </head>
 <body>
+
 <div class="container">
     <header>
-        <h1>GNSS RINEX 全功能解析系统</h1>
-        <p class="subtitle">观测文件解析 · 导航星历提取 · GF/MW 周跳检测可视化</p>
+        <h1>🛰️ GNSS RINEX 全功能解析系统</h1>
+        <div class="subtitle">支持：数据解析 | 周跳探测 | Hatch平滑 | SPP定位</div>
     </header>
 
     <div class="tabs">
-        <div class="tab active" onclick="switchTab('home')">首页</div>
-        <div class="tab" onclick="switchTab('obs')">观测数据</div>
-        <div class="tab" onclick="switchTab('nav')">导航星历</div>
-        <div class="tab" onclick="switchTab('cycle')">周跳检测</div>
+        <div class="tab active" onclick="switchTab('upload')">📂 数据解析</div>
+        <div class="tab" onclick="switchTab('quality')">🛠️ 质量与平滑</div>
+        <div class="tab" onclick="switchTab('spp')">🌍 单点定位 (SPP)</div>
     </div>
 
-    <!-- 首页 -->
-    <div id="home" class="section active">
-        <div class="upload-card">
-            <h2>上传观测文件 (.obs / .o)</h2>
-            <input type="file" id="obs-file" accept=".obs,.o,.25o,.24o">
-            <br><br>
-            <button onclick="uploadObsRaw()">查看原始观测数据</button>
-            <button onclick="detectCycleSlip()">周跳检测与可视化</button>
-        </div>
-
-        <div class="upload-card">
-            <h2>上传导航文件 (.nav / .n)</h2>
-            <input type="file" id="nav-file" accept=".nav,.n">
-            <br><br>
-            <button class="nav" onclick="uploadNav()">解析导航星历</button>
-        </div>
-    </div>
-
-    <!-- 原始观测数据 -->
-    <div id="obs" class="section">
-        <h2>观测文件原始数据</h2>
-        <div class="stats">
-            <div class="stat"><div>历元数</div><div class="stat-value" id="obs-epochs">0</div></div>
-            <div class="stat"><div>卫星数</div><div class="stat-value" id="obs-sats">0</div></div>
-        </div>
-        <div id="obs-table-container"><p>请上传观测文件查看数据</p></div>
-    </div>
-
-    <!-- 导航星历 -->
-    <div id="nav" class="section">
-        <h2>导航星历参数</h2>
-        <div id="nav-table-container"><p>请上传导航文件查看星历</p></div>
-    </div>
-
-    <!-- 周跳检测 -->
-    <div id="cycle" class="section">
-        <h2>周跳检测可视化分析</h2>
-        <div class="stats">
-            <div class="stat"><div>检测卫星</div><div class="stat-value" id="cycle-sats">0</div></div>
-            <div class="stat"><div>总周跳</div><div class="stat-value" id="cycle-total">0</div></div>
-        </div>
-
-        <div style="margin: 20px 0;">
-            <label>选择卫星：</label>
-            <select id="sat-select" onchange="drawCharts()" style="padding: 10px; font-size: 1rem;">
-                <option value="">请选择卫星查看 GF/MW 曲线</option>
-            </select>
-        </div>
-
-        <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 400px;">
-                <h3>GF 几何无关组合 (米)</h3>
-                <canvas id="gf-chart"></canvas>
+    <div id="tab-upload" class="tab-content" style="display: block;">
+        <div class="card">
+            <h2>观测文件解析</h2>
+            <div class="upload-box">
+                <input type="file" id="obs-file">
+                <button onclick="uploadObs()">开始解析</button>
             </div>
-            <div style="flex: 1; min-width: 400px;">
-                <h3>MW 宽巷组合 (周)</h3>
-                <canvas id="mw-chart"></canvas>
+            <div id="obs-result" style="display: none; margin-top: 15px;" class="info-grid">
+                <div class="info-item"><label>测站:</label> <span id="res-marker"></span></div>
+                <div class="info-item"><label>接收机:</label> <span id="res-receiver"></span></div>
             </div>
+        </div>
+        <div class="card">
+            <h2>导航文件解析</h2>
+            <div class="upload-box">
+                <input type="file" id="nav-file">
+                <button onclick="uploadNav()">开始解析</button>
+            </div>
+            <div id="nav-result" style="display: none; margin-top: 15px;">
+                <button onclick="toggleNavJson()">查看详细星历JSON</button>
+                <pre id="nav-json" style="display:none; margin-top:10px;"></pre>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-quality" class="tab-content">
+        <div class="card">
+            <h2>周跳探测与 Hatch 平滑分析</h2>
+            <div class="upload-box">
+                <p>上传双频观测文件以分析 MW/GF 组合及平滑效果</p>
+                <input type="file" id="qc-file">
+                <button onclick="runCombinedAnalysis()">执行综合分析</button>
+            </div>
+        </div>
+
+        <div id="qc-result-area" style="display: none;">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between;">
+                    <h3>可视化图表</h3>
+                    <select id="sat-select" onchange="updateQualityCharts()"></select>
+                </div>
+
+                <div class="chart-container">
+                    <canvas id="smooth-chart"></canvas>
+                </div>
+                <div class="chart-container">
+                    <canvas id="mw-chart"></canvas>
+                </div>
+                <div class="chart-container">
+                    <canvas id="gf-chart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-spp" class="tab-content">
+        <div class="card">
+            <h2>SPP 定位解算</h2>
+            <div class="upload-box">
+                <div style="margin-bottom:10px">观测文件: <input type="file" id="spp-obs"></div>
+                <div style="margin-bottom:10px">导航文件: <input type="file" id="spp-nav"></div>
+                <button onclick="runSpp()">开始定位</button>
+            </div>
+        </div>
+        <div id="spp-charts" style="display: none;">
+            <div class="card"><div class="chart-container" style="height:400px"><canvas id="spp-pos-chart"></canvas></div></div>
+            <div class="card"><div class="chart-container"><canvas id="spp-clk-chart"></canvas></div></div>
         </div>
     </div>
 </div>
 
-<div class="loading" id="loading">处理中，请稍候...</div>
-
 <script>
-    let obsData = null, navData = null, cycleData = null;
-    let gfChart = null, mwChart = null;
-
-    function switchTab(id) {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-        document.querySelector(`.tab[onclick="switchTab('${id}')"]`).classList.add('active');
-        document.getElementById(id).classList.add('active');
-    }
-
-    // 原始观测数据
-    async function uploadObsRaw() {
-        const file = document.getElementById('obs-file').files[0];
-        if (!file) return alert('请选择观测文件');
-        const fd = new FormData(); fd.append('file', file);
-        document.getElementById('loading').style.display = 'flex';
-        try {
-            const res = await fetch('/gnss/uploadObs', { method: 'POST', body: fd });
-            obsData = await res.json();
-            document.getElementById('obs-epochs').textContent = obsData.epochs?.length || 0;
-            document.getElementById('obs-sats').textContent = new Set(obsData.epochs?.flatMap(e => e.satellites?.map(s => s.satelliteId)) || []).size;
-            renderObsTable(obsData);
-            switchTab('obs');
-        } catch (e) { alert('解析失败：' + e.message); }
-        finally { document.getElementById('loading').style.display = 'none'; }
-    }
-
-    function renderObsTable(data) {
-        if (!data || !data.epochs || data.epochs.length === 0) {
-            document.getElementById('obs-table-container').innerHTML = '<p style="color:#e74c3c">无数据</p>';
-            return;
-        }
-        let html = '<table><tr><th>历元时间</th><th>卫星</th>';
-        data.observationTypes?.forEach(t => html += `<th>${t}</th>`);
-        html += '</tr>';
-        data.epochs.slice(0, 500).forEach(epoch => {
-            epoch.satellites?.forEach(sat => {
-                html += `<tr><td>${epoch.epochTime}</td><td>${sat.satelliteId}</td>`;
-                data.observationTypes?.forEach(type => {
-                    const val = sat.observations?.find(o => o.type === type)?.value;
-                    html += `<td>${val != null && typeof val === 'number' ? val.toFixed(4) : ''}</td>`;
-                });
-                html += '</tr>';
-            });
+    // 通用 Tab 切换
+    function switchTab(name) {
+        document.querySelectorAll('.tab').forEach((t, i) => {
+            t.classList.toggle('active', (name==='upload'&&i===0) || (name==='quality'&&i===1) || (name==='spp'&&i===2));
         });
-        html += '</table>';
-        document.getElementById('obs-table-container').innerHTML = html;
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        document.getElementById('tab-' + name).style.display = 'block';
     }
 
-    // 导航文件
-    async function uploadNav() {
-        const file = document.getElementById('nav-file').files[0];
-        if (!file) return alert('请选择导航文件');
-        const fd = new FormData(); fd.append('file', file);
-        document.getElementById('loading').style.display = 'flex';
-        try {
-            const res = await fetch('/gnss/uploadNav', { method: 'POST', body: fd });
-            navData = await res.json();
-            if (navData.error) throw new Error(navData.error);
-            renderNavTable(navData);
-            switchTab('nav');
-            alert(`导航文件解析完成！共提取 ${navData.ephemerides?.length || 0} 条星历`);
-        } catch (e) { alert('导航文件解析失败：' + e.message); }
-        finally { document.getElementById('loading').style.display = 'none'; }
-    }
-
-    function renderNavTable(data) {
-        const container = document.getElementById('nav-table-container');
-        if (!data || !data.ephemerides || data.ephemerides.length === 0) {
-            container.innerHTML = '<p style="color:#e74c3c; text-align:center;">未检测到星历数据</p>';
-            return;
-        }
-
-        let html = '<table><tr><th>卫星</th><th>历元时间</th>';
-        const allKeys = new Set();
-        data.ephemerides.forEach(eph => Object.keys(eph.parameters || {}).forEach(k => allKeys.add(k)));
-        allKeys.forEach(k => html += `<th>${k}</th>`);
-        html += '</tr>';
-
-        data.ephemerides.forEach(eph => {
-            html += `<tr><td><strong>${eph.satelliteId}</strong></td><td>${eph.epoch}</td>`;
-            allKeys.forEach(k => {
-                const val = eph.parameters[k];
-                const display = val === undefined || val === null ? '' :
-                               typeof val === 'number' ? Number(val).toFixed(10) : val.toString();
-                html += `<td>${display}</td>`;
-            });
-            html += '</tr>';
+    // --- 1. 数据解析逻辑 ---
+    function uploadObs() {
+        const f = document.getElementById('obs-file').files[0];
+        const fd = new FormData(); fd.append("file", f);
+        fetch('/gnss/uploadObs', {method:'POST', body:fd}).then(r=>r.json()).then(data=>{
+            document.getElementById('obs-result').style.display = 'grid';
+            document.getElementById('res-marker').innerText = data.markerName;
+            document.getElementById('res-receiver').innerText = data.receiverType;
         });
-        html += '</table>';
-        container.innerHTML = html;
+    }
+    function uploadNav() {
+        const f = document.getElementById('nav-file').files[0];
+        const fd = new FormData(); fd.append("file", f);
+        fetch('/gnss/uploadNav', {method:'POST', body:fd}).then(r=>r.json()).then(data=>{
+            document.getElementById('nav-result').style.display='block';
+            document.getElementById('nav-json').innerText = JSON.stringify(data, null, 2);
+        });
+    }
+    function toggleNavJson(){
+        const p = document.getElementById('nav-json');
+        p.style.display = p.style.display==='none'?'block':'none';
     }
 
-    // 周跳检测
-    async function detectCycleSlip() {
-        const file = document.getElementById('obs-file').files[0];
-        if (!file) return alert('请先选择观测文件');
-        const fd = new FormData(); fd.append('file', file);
-        document.getElementById('loading').style.display = 'flex';
-        try {
-            const res = await fetch('/gnss/detectCycleSlip', { method: 'POST', body: fd });
-            cycleData = await res.json();
-            if (cycleData.error) throw new Error(cycleData.error);
+    // --- 2. 质量与平滑逻辑 (整合版) ---
+    let fullQualityData = null;
+    let smoothChart, mwChart, gfChart;
 
-            document.getElementById('cycle-sats').textContent = Object.keys(cycleData.gfSeries || {}).length;
-            document.getElementById('cycle-total').textContent = cycleData.totalSlips || 0;
+    function runCombinedAnalysis() {
+        const f = document.getElementById('qc-file').files[0];
+        if(!f) return alert("请选择文件");
+        const fd = new FormData(); fd.append("file", f);
 
-            const select = document.getElementById('sat-select');
-            select.innerHTML = '<option value="">选择卫星查看曲线</option>';
-            Object.keys(cycleData.gfSeries || {}).forEach(sat => {
-                const count = cycleData.slipTimes?.[sat]?.length || 0;
-                const opt = document.createElement('option');
-                opt.value = sat; opt.textContent = `${sat} (${count}个周跳)`;
-                select.appendChild(opt);
+        alert("正在计算：执行周跳检测 + Hatch平滑...");
+
+        // 我们先请求平滑接口，因为它内部已经包含了周跳检测的结果
+        fetch('/gnss/analyzeSmoothing', {method:'POST', body:fd})
+            .then(r=>r.json())
+            .then(data => {
+                // 再请求周跳明细接口（为了获取 MW/GF 曲线）
+                fetch('/gnss/detectCycleSlip', {method:'POST', body:fd})
+                    .then(r2=>r2.json())
+                    .then(data2 => {
+                        fullQualityData = {...data, ...data2}; // 合并结果
+                        document.getElementById('qc-result-area').style.display = 'block';
+                        const sel = document.getElementById('sat-select');
+                        sel.innerHTML = "";
+                        Object.keys(fullQualityData.smoothed).forEach(s => {
+                            let op = new Option(s, s); sel.add(op);
+                        });
+                        updateQualityCharts();
+                    });
             });
-
-            switchTab('cycle');
-            alert(`周跳检测完成！共发现 ${cycleData.totalSlips} 个周跳`);
-        } catch (e) { alert('周跳检测失败：' + e.message); }
-        finally { document.getElementById('loading').style.display = 'none'; }
     }
 
-    function drawCharts() {
+    function updateQualityCharts() {
         const sat = document.getElementById('sat-select').value;
-        if (!sat || !cycleData) return;
+        const times = fullQualityData.times || fullQualityData.epochTimes;
+        const slips = fullQualityData.slips[sat] || []; // 周跳点索引
 
-        const times = cycleData.epochTimes || [];
-        const gf = cycleData.gfSeries[sat] || [];
-        const mw = cycleData.mwSeries[sat] || [];
-        const slips = cycleData.slipTimes[sat] || [];
-        const slipIdx = slips.map(t => times.indexOf(t)).filter(i => i >= 0);
-
-        if (gfChart) gfChart.destroy();
-        if (mwChart) mwChart.destroy();
-
-        gfChart = new Chart(document.getElementById('gf-chart'), {
-            type: 'line', data: { labels: times, datasets: [{ label: `GF - ${sat}`, data: gf, borderColor: '#3498db', pointRadius: 0 }] },
-            options: { scales: { x: { display: false } } }
+        // 1. 绘制平滑对比图
+        const ctxS = document.getElementById('smooth-chart').getContext('2d');
+        if(smoothChart) smoothChart.destroy();
+        smoothChart = new Chart(ctxS, {
+            type: 'line',
+            data: {
+                labels: times,
+                datasets: [
+                    {label:'原始伪距(C1)', data:fullQualityData.raw[sat], borderColor:'rgba(200,200,200,0.5)', borderWidth:1, pointRadius:0},
+                    {label:'平滑后伪距', data:fullQualityData.smoothed[sat], borderColor:'#2ecc71', borderWidth:2, pointRadius:0}
+                ]
+            },
+            options: { plugins: { title: {display:true, text: sat+' 平滑效果(Hatch Filter)'} } }
         });
 
-        mwChart = new Chart(document.getElementById('mw-chart'), {
-            type: 'line', data: { labels: times, datasets: [{ label: `MW - ${sat}`, data: mw, borderColor: '#e74c3c', pointRadius: 0 }] },
+        // 2. 绘制 MW 图 (带红色周跳标记)
+        const ctxM = document.getElementById('mw-chart').getContext('2d');
+        if(mwChart) mwChart.destroy();
+        mwChart = new Chart(ctxM, {
+            type: 'line',
+            data: { labels: times, datasets: [{label:'MW组合', data:fullQualityData.mwSeries[sat], borderColor:'#e74c3c', pointRadius:0}] },
             options: {
                 plugins: {
+                    title: {display:true, text:'MW 组合 (周跳检测依据)'},
                     annotation: {
-                        annotations: slipIdx.map(i => ({
-                            type: 'line', xMin: i, xMax: i, borderColor: 'red', borderWidth: 3,
-                            label: { content: '周跳', enabled: true, position: 'top', backgroundColor: 'rgba(255,0,0,0.8)' }
+                        annotations: slips.map(idx => ({
+                            type: 'line', scaleID: 'x', value: times[idx], borderColor: 'red', borderWidth: 2, label: {content:'Slip', enabled:true}
                         }))
                     }
                 }
             }
         });
+
+        // 3. 绘制 GF 图
+        const ctxG = document.getElementById('gf-chart').getContext('2d');
+        if(gfChart) gfChart.destroy();
+        gfChart = new Chart(ctxG, {
+            type: 'line',
+            data: { labels: times, datasets: [{label:'GF组合', data:fullQualityData.gfSeries[sat], borderColor:'#3498db', pointRadius:0}] },
+            options: { plugins: { title: {display:true, text:'GF 组合 (几何无关)'} } }
+        });
+    }
+
+    // --- 3. SPP 定位逻辑 ---
+    let sppPChart, sppCChart;
+    function runSpp() {
+        const o = document.getElementById('spp-obs').files[0];
+        const n = document.getElementById('spp-nav').files[0];
+        const fd = new FormData(); fd.append("obsFile", o); fd.append("navFile", n);
+
+        fetch('/gnss/calculateSpp', {method:'POST', body:fd}).then(r=>r.json()).then(data=>{
+            document.getElementById('spp-charts').style.display='block';
+            const eps = data.epochs;
+            const t = eps.map(e=>e.time.split('T')[1]);
+
+            if(sppPChart) sppPChart.destroy();
+            sppPChart = new Chart(document.getElementById('spp-pos-chart'), {
+                type:'line', data:{labels:t, datasets:[
+                    {label:'X', data:eps.map(e=>e.x), borderColor:'red', pointRadius:0},
+                    {label:'Y', data:eps.map(e=>e.y), borderColor:'green', pointRadius:0},
+                    {label:'Z', data:eps.map(e=>e.z), borderColor:'blue', pointRadius:0}
+                ]},
+                options: { maintainAspectRatio:false, plugins:{title:{display:true, text:'ECEF 坐标序列'}} }
+            });
+
+            if(sppCChart) sppCChart.destroy();
+            sppCChart = new Chart(document.getElementById('spp-clk-chart'), {
+                type:'line', data:{labels:t, datasets:[{label:'接收机钟差(m)', data:eps.map(e=>e.clockError), borderColor:'#9b59b6', pointRadius:0}]},
+                options: { plugins:{title:{display:true, text:'钟差变化'}} }
+            });
+        });
     }
 </script>
+
 </body>
 </html>
