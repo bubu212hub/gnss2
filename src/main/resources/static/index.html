@@ -84,9 +84,14 @@
 
         <div id="qc-result-area" style="display: none;">
             <div class="card">
-                <div style="display: flex; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                     <h3>可视化图表</h3>
-                    <select id="sat-select" onchange="updateQualityCharts()"></select>
+                    <div style="display: flex; gap: 10px;">
+                        <button onclick="downloadQualityCsv()" style="background:#e67e22; color:white; border:none; padding: 5px 15px; border-radius: 15px; cursor: pointer;">
+                            💾 下载数据(CSV)
+                        </button>
+                        <select id="sat-select" onchange="updateQualityCharts()"></select>
+                    </div>
                 </div>
 
                 <div class="chart-container">
@@ -112,14 +117,26 @@
             </div>
         </div>
         <div id="spp-charts" style="display: none;">
-            <div class="card"><div class="chart-container" style="height:400px"><canvas id="spp-pos-chart"></canvas></div></div>
-            <div class="card"><div class="chart-container"><canvas id="spp-clk-chart"></canvas></div></div>
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                    <h3>定位解算结果</h3>
+                    <button onclick="downloadSppCsv()" style="background:#e67e22; color:white; border:none; padding: 5px 15px; border-radius: 15px; cursor: pointer;">
+                        💾 下载定位结果(CSV)
+                    </button>
+                </div>
+                <div class="chart-container" style="height:400px"><canvas id="spp-pos-chart"></canvas></div>
+                <div class="chart-container"><canvas id="spp-clk-chart"></canvas></div>
+            </div>
         </div>
     </div>
 </div>
 
 <script>
-    // 通用 Tab 切换
+    // --- 全局变量 ---
+    let lastSppData = null;      // 存储 SPP 定位结果
+    let lastQualityData = null;  // 存储周跳和平滑分析结果
+
+    // --- Tab 切换 ---
     function switchTab(name) {
         document.querySelectorAll('.tab').forEach((t, i) => {
             t.classList.toggle('active', (name==='upload'&&i===0) || (name==='quality'&&i===1) || (name==='spp'&&i===2));
@@ -151,7 +168,7 @@
         p.style.display = p.style.display==='none'?'block':'none';
     }
 
-    // --- 2. 质量与平滑逻辑 (整合版) ---
+    // --- 2. 质量与平滑逻辑 ---
     let fullQualityData = null;
     let smoothChart, mwChart, gfChart;
 
@@ -162,32 +179,39 @@
 
         alert("正在计算：执行周跳检测 + Hatch平滑...");
 
-        // 我们先请求平滑接口，因为它内部已经包含了周跳检测的结果
         fetch('/gnss/analyzeSmoothing', {method:'POST', body:fd})
             .then(r=>r.json())
             .then(data => {
-                // 再请求周跳明细接口（为了获取 MW/GF 曲线）
                 fetch('/gnss/detectCycleSlip', {method:'POST', body:fd})
                     .then(r2=>r2.json())
                     .then(data2 => {
-                        fullQualityData = {...data, ...data2}; // 合并结果
+                        fullQualityData = {...data, ...data2};
+                        lastQualityData = fullQualityData; // 保存数据供下载
+
                         document.getElementById('qc-result-area').style.display = 'block';
                         const sel = document.getElementById('sat-select');
                         sel.innerHTML = "";
-                        Object.keys(fullQualityData.smoothed).forEach(s => {
-                            let op = new Option(s, s); sel.add(op);
-                        });
-                        updateQualityCharts();
+                        // 防止空数据报错
+                        if(fullQualityData.smoothed) {
+                            Object.keys(fullQualityData.smoothed).forEach(s => {
+                                let op = new Option(s, s); sel.add(op);
+                            });
+                            updateQualityCharts();
+                        } else {
+                            alert("未获取到平滑数据，可能是后端解析错误");
+                        }
                     });
             });
     }
 
     function updateQualityCharts() {
         const sat = document.getElementById('sat-select').value;
-        const times = fullQualityData.times || fullQualityData.epochTimes;
-        const slips = fullQualityData.slips[sat] || []; // 周跳点索引
+        if(!fullQualityData || !sat) return;
 
-        // 1. 绘制平滑对比图
+        const times = fullQualityData.times || fullQualityData.epochTimes;
+        const slips = fullQualityData.slips ? (fullQualityData.slips[sat] || []) : [];
+
+        // 绘制平滑对比图
         const ctxS = document.getElementById('smooth-chart').getContext('2d');
         if(smoothChart) smoothChart.destroy();
         smoothChart = new Chart(ctxS, {
@@ -202,7 +226,7 @@
             options: { plugins: { title: {display:true, text: sat+' 平滑效果(Hatch Filter)'} } }
         });
 
-        // 2. 绘制 MW 图 (带红色周跳标记)
+        // 绘制 MW 图
         const ctxM = document.getElementById('mw-chart').getContext('2d');
         if(mwChart) mwChart.destroy();
         mwChart = new Chart(ctxM, {
@@ -220,7 +244,7 @@
             }
         });
 
-        // 3. 绘制 GF 图
+        // 绘制 GF 图
         const ctxG = document.getElementById('gf-chart').getContext('2d');
         if(gfChart) gfChart.destroy();
         gfChart = new Chart(ctxG, {
@@ -238,6 +262,13 @@
         const fd = new FormData(); fd.append("obsFile", o); fd.append("navFile", n);
 
         fetch('/gnss/calculateSpp', {method:'POST', body:fd}).then(r=>r.json()).then(data=>{
+            lastSppData = data; // 保存数据供下载
+
+            if(!data.epochs || data.epochs.length === 0) {
+                alert("解算结果为空！(请检查观测文件与星历是否匹配，或是否包含GPS数据)");
+                return;
+            }
+
             document.getElementById('spp-charts').style.display='block';
             const eps = data.epochs;
             const t = eps.map(e=>e.time.split('T')[1]);
@@ -258,6 +289,75 @@
                 options: { plugins:{title:{display:true, text:'钟差变化'}} }
             });
         });
+    } // ！！！这里之前漏了闭合括号！！！
+
+    // ==========================================
+    // 4. 数据导出/下载功能 (纯前端实现)
+    // ==========================================
+
+    function saveCsv(content, fileName) {
+        const blob = new Blob(["\uFEFF" + content], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        if (link.download !== undefined) {
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", fileName);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    }
+
+    function downloadSppCsv() {
+        if (!lastSppData || !lastSppData.epochs) {
+            alert("暂无数据，请先执行解算！");
+            return;
+        }
+
+        let csvContent = "Time,ECEF_X(m),ECEF_Y(m),ECEF_Z(m),ClockError(m)\n";
+        lastSppData.epochs.forEach(e => {
+            const t = e.time.replace("T", " ");
+            const row = `${t},${e.x.toFixed(4)},${e.y.toFixed(4)},${e.z.toFixed(4)},${e.clockError.toFixed(6)}`;
+            csvContent += row + "\n";
+        });
+        saveCsv(csvContent, "SPP_Result.csv");
+    }
+
+   function downloadQualityCsv() {
+        if (!lastQualityData) {
+            alert("暂无数据，请先执行分析！");
+            return;
+        }
+
+        const sat = document.getElementById('sat-select').value;
+        if (!sat) {
+            alert("请先选择一颗卫星");
+            return;
+        }
+
+        const times = lastQualityData.times || lastQualityData.epochTimes;
+        const raw = lastQualityData.raw[sat] || [];
+        const smooth = lastQualityData.smoothed[sat] || [];
+        const mw = lastQualityData.mwSeries[sat] || [];
+        const gf = lastQualityData.gfSeries[sat] || [];
+
+        let csvContent = `Satellite,Time,Raw_Pseudorange,Smoothed_Pseudorange,MW_Combo,GF_Combo\n`;
+
+        for (let i = 0; i < times.length; i++) {
+            const t = times[i].replace("T", " ");
+
+            // 修改点：同时检查 null 和 undefined
+            // 使用 (val != null) 可以同时过滤 null 和 undefined
+            const rVal = (raw[i] != null) ? Number(raw[i]).toFixed(3) : "";
+            const sVal = (smooth[i] != null) ? Number(smooth[i]).toFixed(3) : "";
+            const mVal = (mw[i] != null) ? Number(mw[i]).toFixed(4) : "";
+            const gVal = (gf[i] != null) ? Number(gf[i]).toFixed(4) : "";
+
+            csvContent += `${sat},${t},${rVal},${sVal},${mVal},${gVal}\n`;
+        }
+
+        saveCsv(csvContent, `Quality_Analysis_${sat}.csv`);
     }
 </script>
 
